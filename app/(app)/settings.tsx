@@ -1,0 +1,106 @@
+import { useAuth } from "@clerk/expo";
+import { useMutation, useQuery } from "convex/react";
+import { Stack } from "expo-router";
+import { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Button, Field, Screen, Subtitle, Title } from "../../components/ui";
+import { api } from "../../convex/_generated/api";
+import { colors, spacing } from "../../lib/theme";
+
+export default function SettingsScreen() {
+  const { signOut } = useAuth();
+  const granted = useQuery(api.links.listGranted);
+  const addEmail = useMutation(api.links.addEmail);
+  const remove = useMutation(api.links.remove);
+  const [email, setEmail] = useState("");
+
+  async function onAdd() {
+    try {
+      await addEmail({ email });
+      setEmail("");
+    } catch (err) {
+      Alert.alert(
+        "Não adicionou",
+        err instanceof Error ? err.message : "Tente de novo.",
+      );
+    }
+  }
+
+  return (
+    <Screen style={{ paddingHorizontal: 0 }}>
+      <Stack.Screen options={{ title: "Permissões" }} />
+      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 48 }}>
+        <Title>Quem vê as suas listas</Title>
+        <Subtitle>
+          Adicione o email da conta Clerk da outra pessoa. Não é recíproco: se
+          você também quiser ver as listas dela, ela adiciona o seu.
+        </Subtitle>
+        <Field
+          label="Email"
+          autoCapitalize="none"
+          keyboardType="email-address"
+          value={email}
+          onChangeText={setEmail}
+        />
+        <Button label="Adicionar" onPress={onAdd} disabled={!email.trim()} />
+        <Text style={styles.section}>Na lista</Text>
+        {(granted ?? []).map((link) => (
+          <View key={link._id} style={styles.row}>
+            <View>
+              <Text style={styles.email}>{link.email}</Text>
+              <Text style={styles.status}>
+                {link.toId ? "Conta ligada" : "Aguardando essa pessoa entrar"}
+              </Text>
+            </View>
+            <Pressable onPress={() => remove({ linkId: link._id })}>
+              <Text style={styles.remove}>Tirar</Text>
+            </Pressable>
+          </View>
+        ))}
+        {granted?.length === 0 ? (
+          <Text style={styles.status}>Ninguém ainda.</Text>
+        ) : null}
+        <View style={{ marginTop: spacing.xl }}>
+          <Button variant="ghost" label="Sair da conta" onPress={() => signOut()} />
+        </View>
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+    fontFamily: "IBMPlexMono_500Medium",
+    fontSize: 11,
+    letterSpacing: 1.6,
+    textTransform: "uppercase",
+    color: colors.pencil,
+  },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  email: {
+    fontFamily: "Figtree_600SemiBold",
+    fontSize: 16,
+    color: colors.ink,
+  },
+  status: {
+    fontFamily: "Figtree_400Regular",
+    fontSize: 13,
+    color: colors.pencil,
+    marginTop: 2,
+  },
+  remove: {
+    fontFamily: "Figtree_600SemiBold",
+    color: colors.tomato,
+  },
+});

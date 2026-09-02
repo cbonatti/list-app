@@ -32,13 +32,10 @@ yarn-error.*
 
 # macos
 .DS_Store
-*.pem
 
 # typescript
 *.tsbuildinfo
 
 # eas
 eas-update-*/
-
-# tests
 coverage/

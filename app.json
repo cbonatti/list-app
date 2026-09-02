@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Lista",
+    "slug": "lista",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "lista",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#EFE6D4"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.cbonatti.lista"
+    },
+    "android": {
+      "package": "com.cbonatti.lista",
+      "adaptiveIcon": {
+        "backgroundColor": "#215C43",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-splash-screen",
+      "expo-font",
+      "expo-status-bar",
+      ["@clerk/expo", { "appleSignIn": false }]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

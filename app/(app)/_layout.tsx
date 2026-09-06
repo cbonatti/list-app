@@ -1,3 +1,8 @@
+import { useAuth } from "@clerk/expo";
+import { OfflineAccess } from "../../components/offline-access";
+import { setCacheAccount } from "../../lib/snapshot";
+import { Text } from "react-native";
+import { Button } from "../../components/ui";
 import { useMutation } from "convex/react";
 import { Redirect, Stack } from "expo-router";
 import { useEffect, useState } from "react";
@@ -7,20 +12,25 @@ import { api } from "../../convex/_generated/api";
 import { colors } from "../../lib/theme";
 
 export default function AppLayout() {
+  const { userId, isLoaded, isSignedIn } = useAuth();
+  const [retry, setRetry] = useState(0);
   const { isAuthenticated, isLoading } = useConvexAuth();
   const ensureMe = useMutation(api.users.ensureMe);
-  const [ready, setReady] = useState(false);
+  const [readyFor, setReadyFor] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setReady(false);
+    if (!isAuthenticated || !userId) {
+      setReadyFor(null);
       return;
     }
+    setFailed(null);
+    setReadyFor(null);
     let cancelled = false;
     ensureMe({})
-      .then(() => {
-        if (!cancelled) setReady(true);
+      .then(async () => {
+        if (!cancelled && userId) await setCacheAccount(userId);
+        if (!cancelled) setReadyFor(userId);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -30,18 +40,26 @@ export default function AppLayout() {
     return () => {
       cancelled = true;
     };
-  }, [ensureMe, isAuthenticated]);
+  }, [ensureMe, isAuthenticated, userId, retry]);
 
-  if (isLoading) {
-    return <Boot />;
-  }
-  if (!isAuthenticated) {
+  if (!isLoaded) return <Boot />;
+  if (!isSignedIn) {
     return <Redirect href="/(auth)/sign-in" />;
   }
+  if (isLoading || !isAuthenticated) return <Boot />;
   if (failed) {
-    return <Redirect href="/(auth)/sign-in" />;
+    return (
+      <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
+        <Text>Não foi possível abrir sua conta.</Text>
+        <Button
+          label="Tentar novamente"
+          onPress={() => setRetry((value) => value + 1)}
+        />
+        <OfflineAccess />
+      </View>
+    );
   }
-  if (!ready) {
+  if (!userId || readyFor !== userId) {
     return <Boot />;
   }
 
@@ -69,6 +87,10 @@ function Boot() {
       }}
     >
       <ActivityIndicator color={colors.basil} />
+      <Text style={{ marginTop: 12, color: colors.ink }}>
+        Conectando sua conta…
+      </Text>
+      <OfflineAccess />
     </View>
   );
 }

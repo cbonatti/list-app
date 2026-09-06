@@ -5,6 +5,7 @@ export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
     email: v.optional(v.string()),
+    emailVerified: v.optional(v.boolean()),
     displayName: v.optional(v.string()),
   })
     .index("by_clerk_id", ["clerkId"])
@@ -47,6 +48,13 @@ export default defineSchema({
     .index("by_to", ["toId"])
     .index("by_from_email", ["fromId", "email"]),
 
+  speechSlots: defineTable({
+    name: v.string(),
+    intakeId: v.id("intakes"),
+    attempt: v.number(),
+    expiresAt: v.number(),
+  }).index("by_name", ["name"]),
+
   intakes: defineTable({
     listId: v.id("lists"),
     userId: v.id("users"),
@@ -72,9 +80,20 @@ export default defineSchema({
       v.literal("failed"),
     ),
     error: v.optional(v.string()),
+    committedAt: v.optional(v.number()),
+    attempt: v.optional(v.number()),
+    running: v.optional(v.boolean()),
+    processingUntil: v.optional(v.number()),
   })
     .index("by_list", ["listId"])
     .index("by_storage", ["storageId"]),
+
+  productAliases: defineTable({
+    userId: v.id("users"),
+    alias: v.string(),
+    normalizedAlias: v.string(),
+    product: v.string(),
+  }).index("by_user_alias", ["userId", "normalizedAlias"]),
 
   categoryHints: defineTable({
     userId: v.id("users"),

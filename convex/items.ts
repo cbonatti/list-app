@@ -1,5 +1,6 @@
 import { mutation } from "./_generated/server";
 import { v } from "convex/values";
+import { sanitizeQuantity, normalizeUnit } from "./lib/draft";
 import { requireListAccess } from "./lib/auth";
 
 export const add = mutation({
@@ -25,8 +26,8 @@ export const add = mutation({
     return await ctx.db.insert("items", {
       listId: args.listId,
       name: trimmed,
-      quantity: args.quantity,
-      unit: args.unit,
+      quantity: sanitizeQuantity(args.quantity),
+      unit: normalizeUnit(args.unit),
       categoryId: args.categoryId,
       addedBy: user._id,
       source: "manual",
@@ -39,8 +40,8 @@ export const update = mutation({
   args: {
     itemId: v.id("items"),
     name: v.optional(v.string()),
-    quantity: v.optional(v.number()),
-    unit: v.optional(v.string()),
+    quantity: v.optional(v.union(v.number(), v.null())),
+    unit: v.optional(v.union(v.string(), v.null())),
     categoryId: v.optional(v.id("categories")),
   },
   handler: async (ctx, { itemId, ...patch }) => {
@@ -60,8 +61,9 @@ export const update = mutation({
       if (!trimmed) throw new Error("Escreva o nome do item");
       next.name = trimmed;
     }
-    if (patch.quantity !== undefined) next.quantity = patch.quantity;
-    if (patch.unit !== undefined) next.unit = patch.unit;
+    if (patch.quantity !== undefined)
+      next.quantity = sanitizeQuantity(patch.quantity);
+    if (patch.unit !== undefined) next.unit = normalizeUnit(patch.unit);
     if (patch.categoryId !== undefined) {
       const category = await ctx.db.get(patch.categoryId);
       if (!category || category.userId !== list.ownerId) {

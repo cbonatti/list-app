@@ -1,18 +1,38 @@
 import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery } from "convex/react";
-import { Stack } from "expo-router";
+import { clearSnapshots } from "../../lib/snapshot";
+import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { Button, Field, Screen, Subtitle, Title } from "../../components/ui";
 import { api } from "../../convex/_generated/api";
 import { colors, spacing } from "../../lib/theme";
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { signOut } = useAuth();
   const granted = useQuery(api.links.listGranted);
   const addEmail = useMutation(api.links.addEmail);
   const remove = useMutation(api.links.remove);
   const [email, setEmail] = useState("");
+
+  function confirmAdd() {
+    Alert.alert(
+      "Compartilhar listas",
+      `${email.trim().toLowerCase()} poderá ver e editar todas as suas listas ativas. Confirme o endereço.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Compartilhar", onPress: onAdd },
+      ],
+    );
+  }
 
   async function onAdd() {
     try {
@@ -29,11 +49,14 @@ export default function SettingsScreen() {
   return (
     <Screen style={{ paddingHorizontal: 0 }}>
       <Stack.Screen options={{ title: "Permissões" }} />
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 48 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 48 }}
+      >
         <Title>Quem vê as suas listas</Title>
         <Subtitle>
-          Adicione o email da conta Clerk da outra pessoa. Não é recíproco: se
-          você também quiser ver as listas dela, ela adiciona o seu.
+          Adicione o email usado pela outra pessoa para entrar no app. Não é
+          recíproco: se você também quiser ver as listas dela, ela adiciona o
+          seu.
         </Subtitle>
         <Field
           label="Email"
@@ -42,7 +65,11 @@ export default function SettingsScreen() {
           value={email}
           onChangeText={setEmail}
         />
-        <Button label="Adicionar" onPress={onAdd} disabled={!email.trim()} />
+        <Button
+          label="Adicionar"
+          onPress={confirmAdd}
+          disabled={!email.trim()}
+        />
         <Text style={styles.section}>Na lista</Text>
         {(granted ?? []).map((link) => (
           <View key={link._id} style={styles.row}>
@@ -52,7 +79,16 @@ export default function SettingsScreen() {
                 {link.toId ? "Conta ligada" : "Aguardando essa pessoa entrar"}
               </Text>
             </View>
-            <Pressable onPress={() => remove({ linkId: link._id })}>
+            <Pressable
+              onPress={() =>
+                remove({ linkId: link._id }).catch(() =>
+                  Alert.alert(
+                    "Permissões",
+                    "Não foi possível remover o acesso.",
+                  ),
+                )
+              }
+            >
               <Text style={styles.remove}>Tirar</Text>
             </Pressable>
           </View>
@@ -61,7 +97,29 @@ export default function SettingsScreen() {
           <Text style={styles.status}>Ninguém ainda.</Text>
         ) : null}
         <View style={{ marginTop: spacing.xl }}>
-          <Button variant="ghost" label="Sair da conta" onPress={() => signOut()} />
+          <Button
+            variant="ghost"
+            label="Gerenciar categorias"
+            onPress={() => router.push("/(app)/categories")}
+          />
+          <Button
+            variant="ghost"
+            label="Dicionário de produtos"
+            onPress={() => router.push("/(app)/dictionary")}
+          />
+          <Button
+            variant="ghost"
+            label="Sair da conta"
+            onPress={async () => {
+              try {
+                await clearSnapshots();
+                await signOut();
+                router.replace("/(auth)/sign-in");
+              } catch {
+                Alert.alert("Conta", "Não foi possível sair. Tente novamente.");
+              }
+            }}
+          />
         </View>
       </ScrollView>
     </Screen>

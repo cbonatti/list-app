@@ -18,7 +18,8 @@ export const addEmail = mutation({
   handler: async (ctx, { email }) => {
     const user = await requireUser(ctx);
     const normalized = normalizeEmail(email);
-    if (!normalized) throw new Error("Digite um email");
+    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))
+      throw new Error("Digite um email válido");
     if (user.email && normalized === user.email) {
       throw new Error("Esse já é o seu email");
     }
@@ -39,7 +40,7 @@ export const addEmail = mutation({
     return await ctx.db.insert("links", {
       fromId: user._id,
       email: normalized,
-      toId: existingUser?._id,
+      toId: existingUser?.emailVerified ? existingUser._id : undefined,
       createdAt: Date.now(),
     });
   },

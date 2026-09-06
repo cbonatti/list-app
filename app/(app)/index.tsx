@@ -1,6 +1,9 @@
 import { useMutation, useQuery } from "convex/react";
 import { Link, Stack, useRouter } from "expo-router";
-import { useState } from "react";
+import { useAuth } from "@clerk/expo";
+import { pruneSnapshots } from "../../lib/snapshot";
+import { OfflineAccess } from "../../components/offline-access";
+import { useEffect, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -15,19 +18,35 @@ import { colors, spacing } from "../../lib/theme";
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { userId } = useAuth();
   const mine = useQuery(api.lists.listMine);
   const linked = useQuery(api.lists.listLinked);
   const create = useMutation(api.lists.create);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
 
+  useEffect(() => {
+    if (userId && mine && linked)
+      pruneSnapshots(
+        [
+          ...mine.map((l) => l._id),
+          ...linked.flatMap((g) => g.lists.map((l) => l._id)),
+        ],
+        userId,
+      ).catch(() => undefined);
+  }, [mine, linked, userId]);
+
   async function onCreate() {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const id = await create({ name: trimmed });
-    setName("");
-    setCreating(false);
-    router.push(`/(app)/list/${id}`);
+    try {
+      const id = await create({ name: trimmed });
+      setName("");
+      setCreating(false);
+      router.push(`/(app)/list/${id}`);
+    } catch {
+      Alert.alert("Lista", "Não foi possível criar a lista. Tente novamente.");
+    }
   }
 
   return (
@@ -52,8 +71,8 @@ export default function HomeScreen() {
           <View style={styles.header}>
             <Title>Hoje no mercado</Title>
             <Subtitle>
-              Suas listas. Quem você ligou por email vê as mesmas compras, sem
-              o riscado.
+              Suas listas. Quem você ligou por email vê as mesmas compras, sem o
+              riscado.
             </Subtitle>
             {creating ? (
               <View>
@@ -71,8 +90,18 @@ export default function HomeScreen() {
                 />
               </View>
             ) : (
-              <Button label="Nova lista" onPress={() => setCreating(true)} />
+              <Button
+                label="Nova lista"
+                onPress={() => {
+                  const today = new Date();
+                  const day = String(today.getDate()).padStart(2, "0");
+                  const month = String(today.getMonth() + 1).padStart(2, "0");
+                  setName(`Mercado: ${day}/${month}/${today.getFullYear()}`);
+                  setCreating(true);
+                }}
+              />
             )}
+            <OfflineAccess />
             <Text style={styles.section}>Minhas listas</Text>
           </View>
         }

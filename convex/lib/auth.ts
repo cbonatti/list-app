@@ -23,7 +23,8 @@ export async function requireListAccess(
 ): Promise<{ user: Doc<"users">; role: Role; list: Doc<"lists"> }> {
   const user = await requireUser(ctx);
   const list = await ctx.db.get(listId);
-  if (!list) throw new Error("Lista não encontrada");
+  if (!list || list.archivedAt !== undefined)
+    throw new Error("Lista não encontrada ou arquivada");
 
   if (list.ownerId === user._id) return { user, role: "owner", list };
 

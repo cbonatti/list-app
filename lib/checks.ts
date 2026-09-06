@@ -1,9 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Id } from "../convex/_generated/dataModel";
 
 const key = (listId: string) => `checks:${listId}`;
 
-export async function loadChecks(listId: Id<"lists">) {
+export async function loadChecks(listId: string) {
+  await writes;
   const raw = await AsyncStorage.getItem(key(listId));
   if (!raw) return {} as Record<string, boolean>;
   try {
@@ -13,14 +13,20 @@ export async function loadChecks(listId: Id<"lists">) {
   }
 }
 
+let writes: Promise<unknown> = Promise.resolve();
+
 export async function saveChecks(
-  listId: Id<"lists">,
+  listId: string,
   checks: Record<string, boolean>,
 ) {
-  await AsyncStorage.setItem(key(listId), JSON.stringify(checks));
+  const result = writes.then(() =>
+    AsyncStorage.setItem(key(listId), JSON.stringify(checks)),
+  );
+  writes = result.catch(() => undefined);
+  await result;
 }
 
-export async function toggleCheck(listId: Id<"lists">, itemId: string) {
+export async function toggleCheck(listId: string, itemId: string) {
   const checks = await loadChecks(listId);
   const next = { ...checks, [itemId]: !checks[itemId] };
   await saveChecks(listId, next);

@@ -1,7 +1,16 @@
 # Plano Técnico — App de Lista de Compras por Voz
 
-**Versão:** 1.3
+**Versão:** 1.5
 **Distribuição:** APK Android para a família. iOS só no Simulator, pra desenvolver. Sem conta Apple, sem TestFlight, sem loja.
+
+### Situação da implementação em 05/09/2026
+
+- Fase 1: base, CRUD de categorias, renomeação/arquivamento de listas, edição de itens com quantidade/unidade e acesso offline implementados. Validação nativa e APK ainda dependem do ambiente de distribuição.
+- Fase 2: gravação, processamento agendado no servidor, Azure, Gemini→GPT, revisão e fallback implementados. Permissões, concorrência, timeout e descarte têm testes automatizados. Falta validar com os serviços reais e microfone do aparelho.
+- Fase 3: permissões por email e home compartilhada implementadas. Vínculos exigem email verificado no JWT do Clerk.
+- Fase 4: hints do dono, reordenação de categorias e Grok opcional implementados. Reordenação de itens, repetição de lista, histórico e frequentes permanecem futuros.
+
+A configuração atual do recurso Azure mostrado pelo usuário é `eastus`. O usuário confirmou Free F0 nesse recurso. A implementação agora usa a API REST de áudios curtos, compatível com F0, com limite de 59 segundos no app e WAV PCM mono a 16 kHz. Não é necessário mudar o recurso para S0. Veja os passos operacionais no README.
 
 ### Decisões fechadas nesta versão
 
@@ -11,7 +20,7 @@
 - Desenvolvimento no Simulator iOS e emulador/aparelho Android. Entrega: **só APK Android**. Conta Apple fica pra depois.
 - Provisionamento o mais simples possível: upsert no primeiro request autenticado. Sem webhook, sem Resend, sem deep link.
 - Ligação entre pessoas: **adicionar o email** na lista de permissões. Quem entrar com esse email vê as listas de quem o adicionou. Sem link de WhatsApp.
-- Snapshot de leitura no aparelho, fase 1. Sem sinal, a lista ainda abre.
+- Snapshot de leitura no aparelho, fase 1. Sem sinal, a entrada “Abrir listas salvas neste aparelho” permite leitura e checks sem autenticação online.
 - Repo pode ser **público**. Chaves nunca entram no git.
 
 ---
@@ -23,9 +32,9 @@
 | App | **React Native + Expo (dev client)** | Um codebase. Roda no Simulator iOS e no Android. Build de entrega só Android por enquanto. Clerk tem SDK maduro (`@clerk/clerk-expo`). |
 | Backend | **Convex (free tier)** | Banco + actions + storage sem servidor pra operar. Guarda as chaves de Azure/LLM. Lista compartilhada sincroniza **itens**, não checks. |
 | Auth | **Clerk** | Requisito. JWT template `convex`. |
-| STT | **Azure AI Speech — Fast Transcription (REST)** | F0: 5h/mês, não expira, bloqueia por quota em vez de cobrar. Região `brazilsouth`. |
+| STT | **Azure AI Speech — REST para áudios curtos** | F0, 5 horas mensais e uma requisição por vez. Região configurável; recurso atual em `eastus`. |
 | LLM | **Gemini Flash**, fallback **GPT-4o-mini** | Structured output, barato, pt-BR ok. Uma chamada por áudio. Grok (xAI) é plug opcional. |
-| Áudio | `expo-audio` | Gravação em m4a/AAC. |
+| Áudio | `expo-audio` | WAV PCM mono, 16 kHz, 16 bits. Android grava AAC e converte com módulo local; iOS grava WAV diretamente. |
 | Check | **AsyncStorage no aparelho** | Quem vai ao mercado marca local. Os outros não precisam ver. |
 
 ### Por que não as alternativas
@@ -40,13 +49,14 @@
 ## 2. Fluxo principal
 
 ```
-[App] grava áudio (m4a, ~30s, <500KB)
+[App] grava até 59s e prepara WAV PCM mono, 16 kHz, 16 bits (~1,9 MB)
    │
-   ├─> mutation generateUploadUrl()
+   ├─> mutation generateUploadUrl({listId})
    ├─> POST do arquivo para o Convex Storage  → storageId
-   └─> action processAudio({ listId, storageId })
+   └─> mutation startIntake({ listId, storageId })
+          └─ agenda internal.audio.runProcessing na mesma transação
           │
-          ├─ 1. Azure Fast Transcription  → transcript
+          ├─ 1. Azure REST para áudios curtos  → transcript
           ├─ 2. LLM: extrai itens, quantidade, unidade e categoria
           │        categorias = catálogo do dono da lista
           └─ 3. grava intake {transcript, draftItems, status: "done"}
@@ -72,6 +82,7 @@ export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
     email: v.optional(v.string()),       // sempre lowercase
+    emailVerified: v.optional(v.boolean()),
     displayName: v.optional(v.string()),
   }).index("by_clerk_id", ["clerkId"])
     .index("by_email", ["email"]),
@@ -115,6 +126,13 @@ export default defineSchema({
     .index("by_to", ["toId"])
     .index("by_from_email", ["fromId", "email"]),
 
+  speechSlots: defineTable({
+    name: v.string(),
+    intakeId: v.id("intakes"),
+    attempt: v.number(),
+    expiresAt: v.number(),
+  }).index("by_name", ["name"]),
+
   intakes: defineTable({
     listId: v.id("lists"),
     userId: v.id("users"),
@@ -139,6 +157,10 @@ export default defineSchema({
       v.literal("failed"),
     ),
     error: v.optional(v.string()),
+    committedAt: v.optional(v.number()),
+    attempt: v.optional(v.number()),
+    running: v.optional(v.boolean()),
+    processingUntil: v.optional(v.number()),
   }).index("by_list", ["listId"])
     .index("by_storage", ["storageId"]),
 
@@ -154,7 +176,7 @@ export default defineSchema({
 
 Check **não tem tabela**. No app: `AsyncStorage` chave `checks:{listId}` → `{ [itemId]: true }`. Fecha o app no mercado, reabre, os ticks continuam naquele aparelho. Outro celular da família vê a lista crua.
 
-Snapshot de leitura, mesma loja: `AsyncStorage` chave `list:{listId}` com o último payload (itens + categorias do dono). Se a query do Convex não resolver, a tela hidrata daí. Check e snapshot são locais. Não sobem pro servidor.
+Snapshot de leitura: `AsyncStorage` chave `offline-lists:v2`, com a conta e um mapa de listas contendo itens e categorias do dono. A tela offline lê esse cache sem esperar Clerk/Convex. Sair ou trocar de conta remove os snapshots. Check e snapshot são locais. Não sobem pro servidor.
 
 ### Categorias
 
@@ -245,7 +267,7 @@ export async function requireUser(ctx: QueryCtx | MutationCtx) {
 }
 ```
 
-`claimLinks` percorre `links` pelo email (lowercase) e preenche `toId` onde ainda está vazio. É o que transforma “email na lista de permissões” em acesso de verdade, sem webhook.
+`claimLinks` percorre `links` pelo email verificado (lowercase) e preenche `toId` onde ainda está vazio. `ensureMe` também remove vínculos quando o email muda ou deixa de ser verificado. O JWT deve incluir `email_verified` booleano; os exemplos de autenticação abaixo são conceituais, e `convex/users.ts` contém a implementação completa. É o que transforma “email na lista de permissões” em acesso de verdade, sem webhook.
 
 ```ts
 export type Role = "owner" | "editor";
@@ -281,87 +303,23 @@ Para a home, duas queries: listas em que `ownerId === me`, e listas cujo dono me
 
 ## 5. Action de processamento de áudio
 
-**`convex/audio.ts`**
+A implementação está em `convex/audio.ts`.
 
-```ts
-import { action, internalMutation } from "./_generated/server";
-import { internal } from "./_generated/api";
-import { v } from "convex/values";
-
-const AZURE_REGION = "brazilsouth";
-const AZURE_ENDPOINT =
-  `https://${AZURE_REGION}.api.cognitive.microsoft.com` +
-  `/speechtotext/transcriptions:transcribe?api-version=2024-11-15`;
-
-export const processAudio = action({
-  args: { listId: v.id("lists"), storageId: v.id("_storage") },
-  handler: async (ctx, { listId, storageId }) => {
-    const intakeId = await ctx.runMutation(internal.audio.createIntake, {
-      listId, storageId,
-    });
-
-    try {
-      const blob = await ctx.storage.get(storageId);
-      if (!blob) throw new Error("Áudio não encontrado no storage");
-
-      const form = new FormData();
-      form.append("audio", blob, "audio.m4a");
-      form.append("definition", JSON.stringify({
-        locales: ["pt-BR"],
-        profanityFilterMode: "None",
-      }));
-
-      const res = await fetch(AZURE_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY!,
-        },
-        body: form,
-      });
-
-      if (!res.ok) {
-        throw new Error(`Azure ${res.status}: ${await res.text()}`);
-      }
-
-      const data = await res.json();
-      const transcript: string =
-        data.combinedPhrases?.[0]?.text?.trim() ?? "";
-
-      if (!transcript) throw new Error("Não consegui entender o áudio");
-
-      await ctx.runMutation(internal.audio.setTranscript, {
-        intakeId, transcript,
-      });
-
-      const draftItems = await ctx.runAction(internal.classify.classify, {
-        listId, transcript,
-      });
-
-      await ctx.runMutation(internal.audio.finishIntake, {
-        intakeId, draftItems,
-      });
-
-      await ctx.storage.delete(storageId);
-
-      return { intakeId };
-    } catch (err) {
-      await ctx.runMutation(internal.audio.failIntake, {
-        intakeId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
-    }
-  },
-});
-```
+1. `generateUploadUrl({listId})` verifica acesso à lista e a flag de voz.
+2. O app envia o arquivo ao storage e chama `startIntake({listId, storageId})`.
+3. `startIntake` cria o intake, agenda `runProcessing` e um timeout de três minutos na mesma transação.
+4. O worker interno adquire a tentativa, revalida acesso e espera uma vaga global `speechSlots` antes de transcrever na Azure, com timeout de 90 segundos.
+5. Ao salvar a transcrição, apaga o áudio. Em seguida classifica com Gemini→GPT e atualiza a revisão.
+6. `processAudio({intakeId})` é uma mutation autenticada de retry. Reutiliza o transcript quando disponível; chamadas concorrentes não iniciam outra tentativa ativa.
+7. Descartar impede atualizações atrasadas e apaga o blob. Áudios que falham antes da transcrição expiram após 24 horas.
 
 ### Pontos de atenção
 
-- **`api-version`:** conferir na doc da Fast Transcription antes de codar.
-- **Idempotência:** `createIntake` busca por `storageId` (índice `by_storage`) e reusa o registro se já existir.
-- **Limite F0:** 1 requisição concorrente. 429 vira mensagem clara + entrada manual.
-- **Phrase list:** se a versão aceitar hints, mandar termos de mercado (`muçarela`, `requeijão`, `sabão em pó`, `achocolatado`).
-- **Duração:** teto de ~2 minutos no app.
+- **Endpoint:** `/speech/recognition/conversation/cognitiveservices/v1?language=pt-BR&format=simple&profanity=raw`. WAV binário no corpo, sem multipart. Em domínio próprio Azure, o caminho começa com `/stt/speech/`.
+- **Idempotência:** `startIntake` busca por `storageId`, confere lista/autor e reusa o registro. Número de tentativa e trava transacional impedem processamento concorrente e resultados atrasados.
+- **Tier:** Free F0, 5 horas mensais, uma chamada simultânea. O app serializa suas transcrições. O outro projeto compartilha a franquia e pode provocar 429, tratado com mensagem clara e entrada manual.
+- **Phrase list:** indisponível nessa API. A revisão continua obrigatória para corrigir termos reconhecidos incorretamente.
+- **Duração:** teto de 59 segundos no app, com margem para os 60 segundos da API. O servidor verifica a duração pelos bytes PCM.
 - **Áudio:** apagar o blob depois da transcrição. A voz da família não precisa ficar no storage.
 
 ---
@@ -472,7 +430,7 @@ Regras:
 
 - Email em lowercase, trim. Não adiciona o próprio.
 - Duplicata `fromId` + email é no-op.
-- Apagar da lista de permissões cai o acesso na hora.
+- Apagar da lista de permissões remove o acesso no servidor na hora. Cópias offline são removidas quando a home sincroniza novamente.
 - Ligado = editor em **todas** as listas ativas de quem concedeu. Sem papel viewer, sem share por lista isolada.
 - O app não manda email. Ana fala com o Bruno do jeito que já fala. O Clerk só precisa do mesmo endereço.
 
@@ -502,7 +460,7 @@ Convex reativo enquanto a lista está sendo montada: Ana adiciona leite, Bruno v
 Fase 1, não polimento.
 
 - **Check:** `AsyncStorage` `checks:{listId}`. Funciona sem rede.
-- **Snapshot de leitura:** `AsyncStorage` `list:{listId}` com o último JSON de itens + categorias do dono. Grava depois de cada query boa. Se o Convex não resolver, a tela abre desse cache.
+- **Snapshot de leitura:** `AsyncStorage` `offline-lists:v2`, separado por conta. Grava itens e categorias após cada query boa. A entrada offline fica disponível no login, na inicialização e na home, sem depender de uma mutation de provisionamento.
 - **Escrita nova no corredor:** sem sinal, espera a fila do cliente Convex ou falha até a rede voltar. Não é o fluxo principal. Sem sync offline de mutation no MVP.
 
 ---
@@ -573,7 +531,7 @@ Pode aparecer no cliente (e portanto no repo):
 - Clerk **Publishable Key** (`pk_...`). Foi feita pra isso. Alguém pode spammar signup no seu Clerk. Restriction de origem no dashboard se incomodar.
 - URL do deployment Convex (`https://….convex.cloud`). É o endpoint público do app. Auth nas functions protege os dados. Sem a secret, ninguém escreve.
 
-O plano neste markdown não tem chave. Hoje o repo só tem este arquivo.
+O plano não contém chaves. Variáveis públicas e exemplos não substituem a configuração dos serviços.
 
 ---
 
@@ -581,7 +539,7 @@ O plano neste markdown não tem chave. Hoje o repo só tem este arquivo.
 
 | Item | Custo |
 |---|---|
-| Azure Speech F0 | **US$ 0** — 5h STT/mês, quota sem fatura |
+| Azure Speech F0 | US$ 0 dentro das 5 horas mensais de STT, compartilhadas com o outro projeto |
 | Convex free tier | **US$ 0** |
 | Clerk free tier | **US$ 0** |
 | Gemini Flash | **US$ 0** no free tier, para o volume familiar |
@@ -590,9 +548,9 @@ O plano neste markdown não tem chave. Hoje o repo só tem este arquivo.
 | EAS Build | Free tier tem fila |
 | Apple Developer | **US$ 0 agora.** Simulator não cobra. TestFlight fica pra depois. |
 
-40 áudios de 30s = 20 minutos de STT. A folga da Azure é enorme.
+40 áudios de 30s = 20 minutos de STT. O consumo é somado ao do outro projeto que usa o mesmo recurso.
 
-F0 da Azure não vira pay-as-you-go. Estouro = erro de quota + entrada manual.
+A API de áudios curtos funciona no F0. Acompanhar o consumo do recurso compartilhado. [Limites da Azure](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits).
 
 ---
 
@@ -601,7 +559,7 @@ F0 da Azure não vira pay-as-you-go. Estouro = erro de quota + entrada manual.
 | Risco | Mitigação |
 |---|---|
 | Latência 3–6s na voz | Mostrar transcript assim que o Azure devolver, antes da LLM. |
-| Transcrição erra termo de mercado | Phrase list + hints do dono + revisão. |
+| Transcrição erra termo de mercado | Hints do dono na classificação + revisão. |
 | Gemini fora / JSON ruim | Retry em GPT-4o-mini, depois revisão com transcript cru. |
 | Grok como padrão | Não. Env opt-in. |
 | Reenvio duplica intake | Índice `by_storage`. |
@@ -617,7 +575,8 @@ F0 da Azure não vira pay-as-you-go. Estouro = erro de quota + entrada manual.
 
 ## 13. Próximos entregáveis
 
-1. `ensureMe` + seed de categorias + `claimLinks` + snapshot de leitura
-2. Check local (`AsyncStorage`) + CRUD de lista
-3. `internal.classify.classify` com Gemini, fallback GPT, validação, categorias do owner
-4. Tela de permissões por email + home com listas ligadas + APK Android
+1. Configurar as variáveis Convex, incluindo a chave do recurso F0 e a região `eastus`.
+2. Configurar os claims do JWT Clerk e testar cadastro/verificação, duas contas e revogação.
+3. Validar gravação e processamento reais no Android e no Simulator iOS, incluindo falhas e retomada offline.
+4. Vincular o projeto EAS, definir `EXPO_PUBLIC_EAS_PROJECT_ID`, gerar APK e guardar o keystore.
+5. Implementar os recursos restantes da fase 4 quando necessários.

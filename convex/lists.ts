@@ -97,3 +97,62 @@ export const archive = mutation({
     await ctx.db.patch(listId, { archivedAt: Date.now() });
   },
 });
+
+export const history = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    return (
+      await ctx.db
+        .query("lists")
+        .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+        .collect()
+    )
+      .filter((list) => list.archivedAt !== undefined)
+      .sort((a, b) => b.archivedAt! - a.archivedAt!);
+  },
+});
+export const historyDetail = query({
+  args: { listId: v.id("lists") },
+  handler: async (ctx, { listId }) => {
+    const user = await requireUser(ctx);
+    const list = await ctx.db.get(listId);
+    if (!list || list.ownerId !== user._id) throw new Error("Sem permissão");
+    const items = await ctx.db
+      .query("items")
+      .withIndex("by_list", (q) => q.eq("listId", listId))
+      .collect();
+    return { list, items: items.sort((a, b) => a.sortOrder - b.sortOrder) };
+  },
+});
+export const restore = mutation({
+  args: { listId: v.id("lists") },
+  handler: async (ctx, { listId }) => {
+    const user = await requireUser(ctx);
+    const list = await ctx.db.get(listId);
+    if (!list || list.ownerId !== user._id) throw new Error("Sem permissão");
+    await ctx.db.patch(listId, { archivedAt: undefined });
+  },
+});
+export const duplicate = mutation({
+  args: { listId: v.id("lists"), name: v.string() },
+  handler: async (ctx, { listId, name }) => {
+    const user = await requireUser(ctx);
+    const list = await ctx.db.get(listId);
+    if (!list || list.ownerId !== user._id) throw new Error("Sem permissão");
+    if (!name.trim()) throw new Error("Dê um nome à lista");
+    const items = await ctx.db
+      .query("items")
+      .withIndex("by_list", (q) => q.eq("listId", listId))
+      .collect();
+    const id = await ctx.db.insert("lists", {
+      ownerId: user._id,
+      name: name.trim(),
+    });
+    for (const item of items) {
+      const { _id, _creationTime, ...copy } = item;
+      await ctx.db.insert("items", { ...copy, listId: id, addedBy: user._id });
+    }
+    return id;
+  },
+});

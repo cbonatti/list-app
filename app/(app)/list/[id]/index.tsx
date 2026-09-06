@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useAuth } from "@clerk/expo";
 import { useHeaderHeight } from "expo-router/react-navigation";
+import { defaultListName } from "../../../../lib/list-name";
 import { useListArchive } from "../../../../lib/use-list-archive";
 import { parseQuantityInput } from "../../../../lib/item-input";
 import { AisleHeader, ItemRow } from "../../../../components/list-ui";
@@ -56,6 +57,15 @@ export default function ListScreen() {
     listId && !archiving ? { listId } : "skip",
   );
   const voice = useQuery(api.audio.voiceStatus);
+  const frequents = useQuery(
+    api.frequents.suggest,
+    listId && !archiving ? { listId } : "skip",
+  );
+  const moveItem = useMutation(api.items.move);
+  const duplicate = useMutation(api.lists.duplicate);
+  const [copying, setCopying] = useState(false);
+  const [ordering, setOrdering] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const addItem = useMutation(api.items.add);
   const updateItem = useMutation(api.items.update);
   const renameList = useMutation(api.lists.rename);
@@ -145,7 +155,10 @@ export default function ListScreen() {
     );
     if (orphans.length && fallback) {
       const bucket = buckets.find((b) => b.category._id === fallback._id);
-      if (bucket) bucket.items = [...bucket.items, ...orphans];
+      if (bucket)
+        bucket.items = [...bucket.items, ...orphans].sort(
+          (a, b) => a.sortOrder - b.sortOrder,
+        );
     }
     return buckets.filter((b) => b.items.length > 0);
   }, [view]);
@@ -322,31 +335,34 @@ export default function ListScreen() {
       <Stack.Screen
         options={{
           title: view?.list.name ?? "Lista",
-          headerRight:
-            data?.role === "owner"
-              ? () => (
-                  <View style={{ flexDirection: "row", gap: 12 }}>
-                    <Pressable
-                      onPress={() => {
-                        setListName(data.list.name);
-                        setRenaming(true);
-                      }}
-                    >
-                      <Text style={styles.archive}>Renomear</Text>
-                    </Pressable>
-                    <Pressable onPress={onArchive}>
-                      <Text style={styles.archive}>Arquivar</Text>
-                    </Pressable>
-                  </View>
-                )
-              : undefined,
+          headerRight: data
+            ? () => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Menu da lista"
+                  accessibilityState={{ expanded: menuOpen }}
+                  hitSlop={8}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setMenuOpen(true);
+                  }}
+                >
+                  <Text style={styles.archive}>Menu ⋮</Text>
+                </Pressable>
+              )
+            : undefined,
         }}
       />
       <Modal
-        visible={renaming}
+        visible={menuOpen || renaming}
         transparent
         animationType="fade"
-        onRequestClose={() => setRenaming(false)}
+        onRequestClose={() => {
+          if (!copying) {
+            setMenuOpen(false);
+            setRenaming(false);
+          }
+        }}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -357,23 +373,108 @@ export default function ListScreen() {
             padding: 24,
           }}
         >
-          <View style={{ backgroundColor: colors.paper, padding: 20 }}>
-            <Field
-              label="Nome da lista"
-              value={listName}
-              onChangeText={setListName}
-              autoFocus
-            />
-            <Button
-              label="Salvar"
-              onPress={onRename}
-              disabled={!listName.trim()}
-            />
-            <Button
-              variant="ghost"
-              label="Cancelar"
-              onPress={() => setRenaming(false)}
-            />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar menu"
+            disabled={copying}
+            onPress={() => {
+              setMenuOpen(false);
+              setRenaming(false);
+            }}
+          />
+          <View
+            accessibilityViewIsModal
+            style={{ backgroundColor: colors.paper, padding: 20 }}
+          >
+            {menuOpen ? (
+              <>
+                <Text style={styles.pendingTitle}>Ações da lista</Text>
+                {data?.role === "owner" && (
+                  <Button
+                    label="Renomear"
+                    variant="ghost"
+                    disabled={copying}
+                    onPress={() => {
+                      setListName(data.list.name);
+                      setMenuOpen(false);
+                      setRenaming(true);
+                    }}
+                  />
+                )}
+                <Button
+                  label={ordering ? "Concluir ordenação" : "Reordenar itens"}
+                  variant="ghost"
+                  disabled={copying}
+                  onPress={() => {
+                    setOrdering(!ordering);
+                    setMenuOpen(false);
+                  }}
+                />
+                {data?.role === "owner" && (
+                  <>
+                    <Button
+                      label={copying ? "Copiando…" : "Repetir lista"}
+                      variant="ghost"
+                      disabled={copying}
+                      onPress={async () => {
+                        if (copying) return;
+                        setCopying(true);
+                        try {
+                          const id = await duplicate({
+                            listId,
+                            name: defaultListName(),
+                          });
+                          setMenuOpen(false);
+                          router.push(`/(app)/list/${id}`);
+                        } catch {
+                          Alert.alert(
+                            "Lista",
+                            "Não foi possível repetir a lista.",
+                          );
+                        } finally {
+                          setCopying(false);
+                        }
+                      }}
+                    />
+                    <Button
+                      label="Arquivar"
+                      variant="danger"
+                      disabled={copying}
+                      onPress={() => {
+                        setMenuOpen(false);
+                        onArchive();
+                      }}
+                    />
+                  </>
+                )}
+                <Button
+                  label="Fechar"
+                  variant="ghost"
+                  disabled={copying}
+                  onPress={() => setMenuOpen(false)}
+                />
+              </>
+            ) : (
+              <>
+                <Field
+                  label="Nome da lista"
+                  value={listName}
+                  onChangeText={setListName}
+                  autoFocus
+                />
+                <Button
+                  label="Salvar"
+                  onPress={onRename}
+                  disabled={!listName.trim()}
+                />
+                <Button
+                  variant="ghost"
+                  label="Cancelar"
+                  onPress={() => setRenaming(false)}
+                />
+              </>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -412,20 +513,56 @@ export default function ListScreen() {
           grouped.map(({ category, items }) => (
             <View key={category._id}>
               <AisleHeader name={category.name} color={category.color} />
-              {items.map((item) => (
-                <ItemRow
-                  key={item._id}
-                  name={item.name}
-                  quantity={item.quantity}
-                  unit={item.unit}
-                  checked={!!checks[item._id]}
-                  onToggle={() => onToggle(item._id)}
-                  onLongPress={
-                    data
-                      ? () => itemOptions(item._id as Id<"items">)
-                      : undefined
-                  }
-                />
+              {items.map((item, index) => (
+                <View key={item._id}>
+                  <ItemRow
+                    name={item.name}
+                    quantity={item.quantity}
+                    unit={item.unit}
+                    checked={!!checks[item._id]}
+                    onToggle={() => onToggle(item._id)}
+                    onLongPress={
+                      data
+                        ? () => itemOptions(item._id as Id<"items">)
+                        : undefined
+                    }
+                  />
+                  {ordering && data && (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "flex-end",
+                        paddingHorizontal: 16,
+                        gap: 16,
+                      }}
+                    >
+                      <Button
+                        label="Subir"
+                        variant="ghost"
+                        disabled={index === 0}
+                        onPress={() =>
+                          moveItem({ itemId: item._id, direction: "up" }).catch(
+                            () =>
+                              Alert.alert("Item", "Não foi possível mover."),
+                          )
+                        }
+                      />
+                      <Button
+                        label="Descer"
+                        variant="ghost"
+                        disabled={index === items.length - 1}
+                        onPress={() =>
+                          moveItem({
+                            itemId: item._id,
+                            direction: "down",
+                          }).catch(() =>
+                            Alert.alert("Item", "Não foi possível mover."),
+                          )
+                        }
+                      />
+                    </View>
+                  )}
+                </View>
               ))}
             </View>
           ))
@@ -444,6 +581,31 @@ export default function ListScreen() {
         >
           {manualOpen ? (
             <>
+              {!editingId && !!frequents?.length && (
+                <View>
+                  <Text style={styles.hint}>
+                    Frequentes · toque para preencher
+                  </Text>
+                  <ScrollView horizontal keyboardShouldPersistTaps="handled">
+                    {frequents.map((item) => (
+                      <Pressable
+                        key={item.name}
+                        style={styles.chip}
+                        onPress={() => {
+                          setDraft(item.name);
+                          setQuantityText(item.quantity?.toString() ?? "");
+                          setUnit(item.unit ?? "");
+                          setCategoryId(item.categoryId);
+                        }}
+                      >
+                        <Text>
+                          {item.name} · {item.count} listas
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
               <ScrollView
                 horizontal
                 keyboardShouldPersistTaps="handled"

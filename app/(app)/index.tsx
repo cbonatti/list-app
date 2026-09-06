@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Button, Field, Screen, Subtitle, Title } from "../../components/ui";
 import { api } from "../../convex/_generated/api";
+import { defaultListName } from "../../lib/list-name";
 import { colors, spacing } from "../../lib/theme";
 
 export default function HomeScreen() {
@@ -93,14 +94,16 @@ export default function HomeScreen() {
               <Button
                 label="Nova lista"
                 onPress={() => {
-                  const today = new Date();
-                  const day = String(today.getDate()).padStart(2, "0");
-                  const month = String(today.getMonth() + 1).padStart(2, "0");
-                  setName(`Mercado: ${day}/${month}/${today.getFullYear()}`);
+                  setName(defaultListName());
                   setCreating(true);
                 }}
               />
             )}
+            <Button
+              label="Histórico de listas"
+              variant="ghost"
+              onPress={() => router.push("/(app)/history")}
+            />
             <OfflineAccess />
             <Text style={styles.section}>Minhas listas</Text>
           </View>

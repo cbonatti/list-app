@@ -1,14 +1,16 @@
 # Plano Técnico — App de Lista de Compras por Voz
 
-**Versão:** 1.5
+**Versão:** 1.6
 **Distribuição:** APK Android para a família. iOS só no Simulator, pra desenvolver. Sem conta Apple, sem TestFlight, sem loja.
 
-### Situação da implementação em 05/09/2026
+### Situação da implementação em 06/09/2026
 
-- Fase 1: base, CRUD de categorias, renomeação/arquivamento de listas, edição de itens com quantidade/unidade e acesso offline implementados. Validação nativa e APK ainda dependem do ambiente de distribuição.
-- Fase 2: gravação, processamento agendado no servidor, Azure, Gemini→GPT, revisão e fallback implementados. Permissões, concorrência, timeout e descarte têm testes automatizados. Falta validar com os serviços reais e microfone do aparelho.
-- Fase 3: permissões por email e home compartilhada implementadas. Vínculos exigem email verificado no JWT do Clerk.
-- Fase 4: hints do dono, reordenação de categorias e Grok opcional implementados. Reordenação de itens, repetição de lista, histórico e frequentes permanecem futuros.
+- Fases 1, 2 e 3 implementadas: listas, itens, categorias, offline, voz com revisão e compartilhamento por email.
+- Fase 4 implementada: hints, categorias e itens reordenáveis, repetição de listas, histórico com restauração, sugestões de frequentes e Grok opcional.
+- Extras implementados: dicionário de apelidos por dono, nome com data, formulário manual recolhido, correções de login, upload e arquivamento.
+- Limpeza de uploads órfãos com mais de 24 horas a cada seis horas, em lotes de 100. Áudios vinculados a intakes seguem seu ciclo de processamento e expiração.
+- Validação automatizada: 56 testes e TypeScript passaram. Validação completa com duas contas, serviços reais, microfone e offline continua pendente.
+- APK local ARM64 de validação gerado, com bundle embutido e assinatura verificada. Usa assinatura de debug e backend de desenvolvimento. Distribuição EAS e atualizações OTA aguardam login e vínculo à conta Expo.
 
 A configuração atual do recurso Azure mostrado pelo usuário é `eastus`. O usuário confirmou Free F0 nesse recurso. A implementação agora usa a API REST de áudios curtos, compatível com F0, com limite de 59 segundos no app e WAV PCM mono a 16 kHz. Não é necessário mudar o recurso para S0. Veja os passos operacionais no README.
 
@@ -328,7 +330,7 @@ A implementação está em `convex/audio.ts`.
 
 O transcript vai numa única chamada. A LLM separa itens, extrai quantidade/unidade e escolhe categoria **do dono da lista**.
 
-Sem parser de regex, sem dicionário de produtos.
+Antes da LLM, o dicionário `productAliases` do dono substitui apelidos por nomes de produtos, respeitando palavras inteiras. A extração de itens e quantidades continua com a LLM. A transcrição original é preservada.
 
 ### Provedores
 
@@ -346,7 +348,7 @@ Caminho da action: tenta Gemini → se quebrar, GPT-4o-mini → se os dois quebr
 
 Use `temperature: 0` e o JSON schema do provedor, não “responda só JSON” no texto.
 
-### Por que a LLM ganha do dicionário aqui
+### Extração após aplicar os apelidos
 
 | Fala | O que a LLM entende |
 |---|---|
@@ -477,7 +479,9 @@ Microfone, gravação, upload, Azure, classify Gemini→GPT, revisão editável,
 Tela de permissões (adicionar/remover email), `claimLinks` no `ensureMe`, home com “minhas listas” e “listas de X”. Sem deep link.
 
 ### Fase 4 — Polimento
-`categoryHints`, reordenar, “repetir lista anterior”, histórico, sugestão de frequentes, Grok como provider opcional se alguém quiser testar.
+Implementado: `categoryHints`, reordenação de categorias e de itens dentro da categoria, repetição de listas ativas ou arquivadas, histórico privado do dono com consulta e restauração, sugestões de frequentes e Grok opcional.
+
+Repetir cria novos IDs de lista e itens, sem copiar marcações locais. Restaurar mantém os IDs e as marcações daquele aparelho. Frequentes contam presença em listas distintas entre as últimas 20 listas do dono, com até 300 itens por lista, exigem duas ocorrências e excluem produtos já presentes na lista atual. Até oito sugestões aparecem ao abrir o formulário manual.
 
 ---
 
@@ -575,8 +579,7 @@ A API de áudios curtos funciona no F0. Acompanhar o consumo do recurso comparti
 
 ## 13. Próximos entregáveis
 
-1. Configurar as variáveis Convex, incluindo a chave do recurso F0 e a região `eastus`.
-2. Configurar os claims do JWT Clerk e testar cadastro/verificação, duas contas e revogação.
-3. Validar gravação e processamento reais no Android e no Simulator iOS, incluindo falhas e retomada offline.
-4. Vincular o projeto EAS, definir `EXPO_PUBLIC_EAS_PROJECT_ID`, gerar APK e guardar o keystore.
-5. Implementar os recursos restantes da fase 4 quando necessários.
+1. Validar o fluxo completo no aparelho com Azure/LLM, incluindo dicionário, repetição, reordenação, histórico e restauração.
+2. Validar compartilhamento e revogação com duas contas reais, além de retomada offline.
+3. Entrar na conta Expo, vincular o projeto EAS, configurar `EXPO_PUBLIC_EAS_PROJECT_ID`, gerar o APK de distribuição e guardar o keystore fora da máquina.
+4. Validar uma atualização pelo canal `family` no APK instalado.

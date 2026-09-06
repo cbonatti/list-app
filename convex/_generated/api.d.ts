@@ -11,6 +11,8 @@
 import type * as audio from "../audio.js";
 import type * as categories from "../categories.js";
 import type * as classify from "../classify.js";
+import type * as crons from "../crons.js";
+import type * as frequents from "../frequents.js";
 import type * as items from "../items.js";
 import type * as lib_aliases from "../lib/aliases.js";
 import type * as lib_auth from "../lib/auth.js";
@@ -21,6 +23,7 @@ import type * as lib_speech from "../lib/speech.js";
 import type * as links from "../links.js";
 import type * as lists from "../lists.js";
 import type * as productAliases from "../productAliases.js";
+import type * as storageCleanup from "../storageCleanup.js";
 import type * as users from "../users.js";
 
 import type {
@@ -33,6 +36,8 @@ declare const fullApi: ApiFromModules<{
   audio: typeof audio;
   categories: typeof categories;
   classify: typeof classify;
+  crons: typeof crons;
+  frequents: typeof frequents;
   items: typeof items;
   "lib/aliases": typeof lib_aliases;
   "lib/auth": typeof lib_auth;
@@ -43,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   links: typeof links;
   lists: typeof lists;
   productAliases: typeof productAliases;
+  storageCleanup: typeof storageCleanup;
   users: typeof users;
 }>;
 

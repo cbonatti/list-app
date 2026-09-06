@@ -90,7 +90,7 @@ A Azure recebe o WAV binário, sem multipart, com `Content-Type: audio/wav; code
 
 O F0 oferece 5 horas mensais de STT e uma requisição simultânea. A tabela `speechSlots` serializa a etapa Azure entre todas as listas deste deployment. Ela tem expiração para permitir recuperação se um worker falhar. Isso não coordena o outro projeto que usa a mesma chave; um 429 informa ocupação ou franquia esgotada e permite retry manual. A Azure tem timeout de 90 segundos, incluindo leitura da resposta. Cada provedor LLM tem timeout de 20 segundos, incluindo a leitura da resposta. Falhas de JSON/itens no Gemini tentam GPT. Se ambos falharem, a revisão mantém a transcrição para inclusão manual. Os itens só entram na lista após confirmação.
 
-O áudio é apagado ao salvar a transcrição ou descartar a revisão. Falhas anteriores à transcrição permitem retry por até 24 horas; depois, a limpeza agendada apaga o áudio. Uploads que não chegam a criar um intake, por exemplo se a rede cair entre upload e mutation, não entram nessa limpeza e exigem manutenção do storage.
+O áudio é apagado ao salvar a transcrição ou descartar a revisão. Falhas anteriores à transcrição permitem retry por até 24 horas; depois, a limpeza agendada apaga o áudio. Uploads sem intake com mais de 24 horas são removidos por uma rotina a cada seis horas, em lotes de 100. A rotina verifica a ausência de intake antes de excluir, na mesma transação.
 
 ## Verificação
 
@@ -109,3 +109,11 @@ Plano e situação das fases: [plano-app-lista-compras.md](./plano-app-lista-com
 Em **Permissões → Dicionário de produtos**, cadastre apelidos como `Bob` → `leite fermentado`. Você pode editar e remover os termos. O dicionário pertence ao dono da lista e vale para novos áudios em todas as suas listas, inclusive os gravados por colaboradores.
 
 As substituições ocorrem depois da transcrição e antes da classificação. Ignoram maiúsculas/minúsculas e só substituem palavras ou expressões inteiras. O áudio continua passando pela revisão. Se a transcrição escrever outra variante do apelido, cadastre também essa variante. Itens já salvos e entradas manuais não são alterados.
+
+## Histórico, repetição e frequentes
+
+A home tem a entrada “Histórico de listas”. Só o dono consulta suas arquivadas, restaura ou repete. Restaurar reabre a mesma lista, incluindo as marcações locais existentes. Repetir cria novos itens e uma nova lista com o nome `Mercado: dd/MM/yyyy`, sem copiar marcações. Também há “Repetir esta lista” nas listas ativas do dono.
+
+Na lista, “Reordenar itens” mostra botões Subir/Descer dentro de cada categoria. Editores também podem reordenar. Ao abrir “Adicionar”, frequentes sugerem até oito produtos presentes em pelo menos duas das últimas 20 listas do dono. A contagem considera até 300 itens por lista e não sugere o que já está na lista atual. Tocar numa sugestão preenche os campos; confirme em Adicionar.
+
+Roteiro de validação real e preparação da distribuição: [docs/validacao-familia.md](docs/validacao-familia.md). O APK local de validação ARM64 foi gerado em `dist/lista-validacao-arm64.apk`, diretório ignorado pelo Git.

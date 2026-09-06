@@ -508,28 +508,26 @@ it("aplica o de-para antes da classificação de voz e preserva quantidade", asy
   vi.stubEnv("LLM_PROVIDER", "gpt");
   vi.stubEnv("OPENAI_API_KEY", "test-key");
   const context = await t.query(internal.classify.loadContext, { listId });
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(
-      Response.json({
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                items: [
-                  {
-                    name: "Leite fermentado",
-                    quantity: 2,
-                    unit: "un",
-                    categoryId: context.categories[0]._id,
-                  },
-                ],
-              }),
-            },
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              items: [
+                {
+                  name: "Leite fermentado",
+                  quantity: 2,
+                  unit: "un",
+                  categoryId: context.categories[0]._id,
+                },
+              ],
+            }),
           },
-        ],
-      }),
-    );
+        },
+      ],
+    }),
+  );
   vi.stubGlobal("fetch", fetch);
   const items = await t.action(internal.classify.classify, {
     listId,
@@ -542,4 +540,128 @@ it("aplica o de-para antes da classificação de voz e preserva quantidade", asy
     ).content,
   ).toBe("dois leite fermentado");
   expect(items[0]).toMatchObject({ name: "Leite fermentado", quantity: 2 });
+});
+
+it("histórico é privado; restaurar reabre a lista e repetir cria itens sem reutilizar IDs", async () => {
+  const { owner, editor, outsider, listId } = await setup();
+  const itemId = await owner.mutation(api.items.add, {
+    listId,
+    name: "Leite",
+    quantity: 2,
+    unit: "L",
+  });
+  await owner.mutation(api.lists.archive, { listId });
+  expect(
+    (await owner.query(api.lists.history)).map((row) => row._id),
+  ).toContain(listId);
+  expect(await editor.query(api.lists.history)).toEqual([]);
+  for (const client of [editor, outsider]) {
+    await expect(
+      client.query(api.lists.historyDetail, { listId }),
+    ).rejects.toThrow("Sem permissão");
+    await expect(
+      client.mutation(api.lists.restore, { listId }),
+    ).rejects.toThrow("Sem permissão");
+    await expect(
+      client.mutation(api.lists.duplicate, { listId, name: "Cópia" }),
+    ).rejects.toThrow("Sem permissão");
+  }
+  const copyId = await owner.mutation(api.lists.duplicate, {
+    listId,
+    name: "Nova compra",
+  });
+  const copy = await owner.query(api.lists.get, { listId: copyId });
+  expect(copy.items[0]).toMatchObject({
+    name: "Leite",
+    quantity: 2,
+    unit: "L",
+  });
+  expect(copy.items[0]._id).not.toBe(itemId);
+  expect(copy.list.archivedAt).toBeUndefined();
+  await owner.mutation(api.lists.restore, { listId });
+  expect(await owner.query(api.lists.history)).toEqual([]);
+  expect((await editor.query(api.lists.get, { listId })).items[0]._id).toBe(
+    itemId,
+  );
+});
+
+it("reordena dentro da categoria, inclusive com ranks iguais, e nega estranhos", async () => {
+  const { owner, editor, outsider, listId } = await setup();
+  const a = await owner.mutation(api.items.add, { listId, name: "A" });
+  const b = await owner.mutation(api.items.add, { listId, name: "B" });
+  await editor.mutation(api.items.move, { itemId: b, direction: "up" });
+  expect(
+    (await owner.query(api.lists.get, { listId })).items.map((row) => row._id),
+  ).toEqual([b, a]);
+  await owner.mutation(api.items.move, { itemId: b, direction: "up" });
+  expect(
+    (await owner.query(api.lists.get, { listId })).items.map((row) => row._id),
+  ).toEqual([b, a]);
+  await expect(
+    outsider.mutation(api.items.move, { itemId: a, direction: "up" }),
+  ).rejects.toThrow("Sem permissão");
+});
+
+it("frequentes contam listas distintas e excluem itens já presentes", async () => {
+  const { owner, outsider, listId } = await setup();
+  for (let i = 0; i < 2; i++) {
+    const previous = await owner.mutation(api.lists.create, {
+      name: "Anterior",
+    });
+    await owner.mutation(api.items.add, {
+      listId: previous,
+      name: "Leite",
+      quantity: 2,
+    });
+    await owner.mutation(api.items.add, {
+      listId: previous,
+      name: "LEITE",
+      quantity: 2,
+    });
+    await owner.mutation(api.lists.archive, { listId: previous });
+  }
+  expect(await owner.query(api.frequents.suggest, { listId })).toMatchObject([
+    { name: "Leite", count: 2 },
+  ]);
+  await expect(
+    outsider.query(api.frequents.suggest, { listId }),
+  ).rejects.toThrow("Sem permissão");
+  await owner.mutation(api.items.add, { listId, name: "leite" });
+  expect(await owner.query(api.frequents.suggest, { listId })).toEqual([]);
+});
+
+it("limpeza remove apenas uploads antigos sem intake, preservando uploads recentes e referenciados", async () => {
+  const { t, owner, listId, storageId } = await setup();
+  await owner.mutation(api.audio.startIntake, { listId, storageId });
+  const orphan = await t.run((ctx) => ctx.storage.store(new Blob(["orphan"])));
+  vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  const recent = await t.run((ctx) => ctx.storage.store(new Blob(["recent"])));
+  expect(await t.mutation(internal.storageCleanup.sweep, {})).toBe(1);
+  await t.run(async (ctx) => {
+    expect(await ctx.db.system.get(orphan)).toBeNull();
+    expect(await ctx.db.system.get(recent)).not.toBeNull();
+    expect(await ctx.db.system.get(storageId)).not.toBeNull();
+  });
+});
+
+it("move itens sem categoria junto com Outros e não muda categorias diferentes", async () => {
+  const { owner, listId } = await setup();
+  const categories = await owner.query(api.categories.listMine);
+  const fallback = categories.find((c) => c.isFallback)!;
+  const other = categories.find((c) => !c.isFallback)!;
+  const a = await owner.mutation(api.items.add, {
+    listId,
+    name: "A",
+    categoryId: fallback._id,
+  });
+  const b = await owner.mutation(api.items.add, { listId, name: "B" });
+  const c = await owner.mutation(api.items.add, {
+    listId,
+    name: "C",
+    categoryId: other._id,
+  });
+  await owner.mutation(api.items.move, { itemId: b, direction: "up" });
+  const items = (await owner.query(api.lists.get, { listId })).items;
+  expect(items.filter((i) => i._id !== c).map((i) => i._id)).toEqual([b, a]);
+  expect(items.find((i) => i._id === c)?.categoryId).toBe(other._id);
 });

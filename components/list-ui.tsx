@@ -17,16 +17,10 @@ export function ItemRow({
   onLongPress?: () => void;
 }) {
   const qty =
-    quantity !== undefined
-      ? `${quantity}${unit ? ` ${unit}` : ""}`
-      : undefined;
+    quantity !== undefined ? `${quantity}${unit ? ` ${unit}` : ""}` : undefined;
 
   return (
-    <Pressable
-      onPress={onToggle}
-      onLongPress={onLongPress}
-      style={styles.row}
-    >
+    <Pressable onPress={onToggle} onLongPress={onLongPress} style={styles.row}>
       <View style={[styles.box, checked && styles.boxOn]}>
         {checked ? <Text style={styles.tick}>✓</Text> : null}
       </View>
@@ -36,13 +30,7 @@ export function ItemRow({
   );
 }
 
-export function AisleHeader({
-  name,
-  color,
-}: {
-  name: string;
-  color?: string;
-}) {
+export function AisleHeader({ name, color }: { name: string; color?: string }) {
   return (
     <View style={styles.aisle}>
       <View
@@ -69,7 +57,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderWidth: 1.5,
     borderColor: colors.basil,
-    borderRadius: 2,
+    borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -112,9 +100,8 @@ const styles = StyleSheet.create({
   },
   aisleName: {
     fontFamily: "IBMPlexMono_500Medium",
-    fontSize: 11,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
+    fontSize: 14,
+    letterSpacing: 0.2,
     color: colors.ink,
   },
 });

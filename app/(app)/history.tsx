@@ -1,8 +1,15 @@
 import { useMutation, useQuery } from "convex/react";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
-import { Button, Screen, Subtitle, Title } from "../../components/ui";
+import { Alert, Pressable, ScrollView, View } from "react-native";
+import {
+  Body as Text,
+  Help,
+  Button,
+  Screen,
+  Subtitle,
+  Title,
+} from "../../components/ui";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { defaultListName } from "../../lib/list-name";
@@ -41,10 +48,8 @@ export default function HistoryScreen() {
       <Stack.Screen options={{ title: "Histórico" }} />
       <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
         <Title>Listas anteriores</Title>
-        <Subtitle>
-          Restaurar reabre a mesma lista, com as marcações deste aparelho.
-          Repetir cria uma lista nova, sem marcações.
-        </Subtitle>
+        <Subtitle>Consulte e reutilize suas compras anteriores.</Subtitle>
+        <Help message="Toque numa lista para ver os itens. Em Opções, Restaurar reabre a mesma lista com as marcações deste aparelho. Repetir cria uma lista nova, sem marcações." />
         {lists === undefined ? (
           <Text>Carregando…</Text>
         ) : lists.length === 0 ? (
@@ -59,22 +64,52 @@ export default function HistoryScreen() {
                 marginTop: spacing.lg,
                 backgroundColor: colors.white,
                 padding: spacing.md,
+                borderRadius: 12,
               }}
             >
-              <Text style={{ fontFamily: "Figtree_600SemiBold", fontSize: 19 }}>
-                {list.name}
-              </Text>
-              <Text>
-                Arquivada em{" "}
-                {new Date(list.archivedAt!).toLocaleDateString("pt-BR")}
-              </Text>
-              <Button
-                label={selected === list._id ? "Ocultar itens" : "Ver itens"}
-                variant="ghost"
-                onPress={() =>
-                  setSelected(selected === list._id ? undefined : list._id)
-                }
-              />
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Pressable
+                  style={{ flex: 1, minHeight: 48, justifyContent: "center" }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver itens de ${list.name}`}
+                  accessibilityState={{ expanded: selected === list._id }}
+                  onPress={() =>
+                    setSelected(selected === list._id ? undefined : list._id)
+                  }
+                >
+                  <Text
+                    style={{ fontFamily: "Figtree_600SemiBold", fontSize: 18 }}
+                  >
+                    {list.name}
+                  </Text>
+                  <Text style={{ color: colors.pencil, fontSize: 14 }}>
+                    Arquivada em{" "}
+                    {new Date(list.archivedAt!).toLocaleDateString("pt-BR")} ·{" "}
+                    {selected === list._id ? "Ocultar" : "Ver itens"}
+                  </Text>
+                </Pressable>
+                <Button
+                  label="Opções"
+                  variant="link"
+                  compact
+                  disabled={busy}
+                  onPress={() =>
+                    Alert.alert(list.name, "O que deseja fazer?", [
+                      { text: "Cancelar", style: "cancel" },
+                      {
+                        text: "Repetir lista",
+                        onPress: () => open(list._id, true),
+                      },
+                      {
+                        text: "Restaurar",
+                        onPress: () => open(list._id, false),
+                      },
+                    ])
+                  }
+                />
+              </View>
               {selected === list._id &&
                 (detail === undefined ? (
                   <Text>Carregando itens…</Text>
@@ -90,17 +125,6 @@ export default function HistoryScreen() {
                     </Text>
                   ))
                 ))}
-              <Button
-                label="Repetir lista"
-                onPress={() => open(list._id, true)}
-                disabled={busy}
-              />
-              <Button
-                label="Restaurar"
-                variant="ghost"
-                onPress={() => open(list._id, false)}
-                disabled={busy}
-              />
             </View>
           ))
         )}

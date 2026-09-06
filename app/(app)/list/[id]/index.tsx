@@ -10,7 +10,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { useAuth } from "@clerk/expo";
@@ -20,7 +19,7 @@ import { useListArchive } from "../../../../lib/use-list-archive";
 import { parseQuantityInput } from "../../../../lib/item-input";
 import { AisleHeader, ItemRow } from "../../../../components/list-ui";
 import { RecorderButton } from "../../../../components/recorder";
-import { Button, Field } from "../../../../components/ui";
+import { Body as Text, Button, Field } from "../../../../components/ui";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { loadChecks, saveChecks } from "../../../../lib/checks";
@@ -347,7 +346,9 @@ export default function ListScreen() {
                     setMenuOpen(true);
                   }}
                 >
-                  <Text style={styles.archive}>Menu ⋮</Text>
+                  <Text style={[styles.archive, { color: colors.basil }]}>
+                    Menu ⋮
+                  </Text>
                 </Pressable>
               )
             : undefined,
@@ -385,7 +386,11 @@ export default function ListScreen() {
           />
           <View
             accessibilityViewIsModal
-            style={{ backgroundColor: colors.paper, padding: 20 }}
+            style={{
+              backgroundColor: colors.white,
+              padding: 20,
+              borderRadius: 16,
+            }}
           >
             {menuOpen ? (
               <>
@@ -704,7 +709,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.tile,
     borderWidth: 1,
     borderColor: colors.basil,
-    borderRadius: 2,
+    borderRadius: 10,
   },
   pendingTitle: {
     fontFamily: "Figtree_600SemiBold",
@@ -735,7 +740,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 2,
+    borderRadius: 10,
     backgroundColor: colors.white,
   },
   chipOn: {

@@ -1,6 +1,6 @@
 export const colors = {
-  paper: "#EFE6D4",
-  cream: "#F7F1E4",
+  paper: "#F5F0E6",
+  cream: "#FAF6EE",
   tile: "#D7E4DA",
   ink: "#1C1915",
   basil: "#215C43",

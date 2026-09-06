@@ -71,10 +71,7 @@ export default function HomeScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Title>Hoje no mercado</Title>
-            <Subtitle>
-              Suas listas. Quem você ligou por email vê as mesmas compras, sem o
-              riscado.
-            </Subtitle>
+            <Subtitle>Suas compras, organizadas e compartilhadas.</Subtitle>
             {creating ? (
               <View>
                 <Field
@@ -163,9 +160,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     marginBottom: spacing.sm,
     fontFamily: "IBMPlexMono_500Medium",
-    fontSize: 11,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
+    fontSize: 14,
+    letterSpacing: 0.2,
     color: colors.pencil,
   },
   card: {
@@ -174,7 +170,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 2,
+    borderRadius: 10,
     paddingVertical: 18,
     paddingHorizontal: spacing.md,
     flexDirection: "row",

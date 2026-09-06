@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingVertical: 14,
     alignItems: "center",
-    borderRadius: 2,
+    borderRadius: 10,
   },
   idle: {
     backgroundColor: colors.ink,

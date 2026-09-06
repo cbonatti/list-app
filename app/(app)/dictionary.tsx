@@ -1,22 +1,29 @@
 import { useMutation, useQuery } from "convex/react";
 import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Text,
   View,
 } from "react-native";
-import { Button, Field, Subtitle, Title } from "../../components/ui";
+import {
+  Body as Text,
+  Help,
+  Button,
+  Field,
+  Subtitle,
+  Title,
+} from "../../components/ui";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { colors, spacing } from "../../lib/theme";
 
 export default function DictionaryScreen() {
+  const scroll = useRef<ScrollView>(null);
   const entries = useQuery(api.productAliases.listMine);
   const save = useMutation(api.productAliases.save);
   const remove = useMutation(api.productAliases.remove);
@@ -54,15 +61,13 @@ export default function DictionaryScreen() {
     >
       <Stack.Screen options={{ title: "Dicionário de produtos" }} />
       <ScrollView
+        ref={scroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 48 }}
       >
         <Title>Do seu jeito de falar</Title>
-        <Subtitle>
-          Cadastre apelidos usados nos áudios. Nas suas listas, “Bob” pode virar
-          “leite fermentado”, mesmo quando outra pessoa grava. Maiúsculas e
-          minúsculas são equivalentes.
-        </Subtitle>
+        <Subtitle>Seus apelidos viram produtos na lista.</Subtitle>
+        <Help message="Cadastre, por exemplo, Bob → Leite fermentado. Os termos valem para novos áudios nas suas listas, inclusive os gravados por outra pessoa. Se a transcrição escrever outra variante, cadastre essa variante também. Confira os produtos na revisão antes de adicionar." />
         <Field
           label="Como você fala"
           placeholder="Bob"
@@ -94,11 +99,6 @@ export default function DictionaryScreen() {
             disabled={saving}
           />
         )}
-        <Subtitle>
-          As trocas valem para os próximos áudios. Se a transcrição escrever
-          “bóbi”, cadastre também essa variante. Você confere os produtos na
-          revisão antes de adicionar.
-        </Subtitle>
         {entries === undefined ? (
           <Text style={{ marginTop: spacing.lg }}>Carregando…</Text>
         ) : entries.length === 0 ? (
@@ -110,59 +110,70 @@ export default function DictionaryScreen() {
             <View
               key={entry._id}
               style={{
-                marginTop: spacing.md,
+                marginTop: spacing.sm,
                 padding: spacing.md,
                 backgroundColor: colors.white,
-                borderWidth: 1,
-                borderColor: colors.line,
+                borderRadius: 12,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
               }}
             >
-              <Text
-                style={{
-                  fontFamily: "Figtree_600SemiBold",
-                  fontSize: 17,
-                  color: colors.ink,
-                }}
-              >
-                {entry.alias} → {entry.product}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{ fontFamily: "Figtree_600SemiBold", fontSize: 17 }}
+                >
+                  {entry.alias}
+                </Text>
+                <Text style={{ color: colors.pencil, fontSize: 15 }}>
+                  → {entry.product}
+                </Text>
+              </View>
               <Button
-                label="Editar"
-                variant="ghost"
-                disabled={saving}
-                onPress={() => {
-                  setId(entry._id);
-                  setAlias(entry.alias);
-                  setProduct(entry.product);
-                }}
-              />
-              <Button
-                label="Remover"
-                variant="ghost"
+                label="Opções"
+                variant="link"
+                compact
                 disabled={saving}
                 onPress={() =>
-                  Alert.alert(
-                    "Remover termo",
-                    `Remover “${entry.alias}” do dicionário?`,
-                    [
-                      { text: "Cancelar", style: "cancel" },
-                      {
-                        text: "Remover",
-                        style: "destructive",
-                        onPress: async () => {
-                          try {
-                            await remove({ id: entry._id });
-                            if (id === entry._id) reset();
-                          } catch {
-                            Alert.alert(
-                              "Dicionário",
-                              "Não foi possível remover.",
-                            );
-                          }
-                        },
+                  Alert.alert(entry.alias, entry.product, [
+                    { text: "Cancelar", style: "cancel" },
+                    {
+                      text: "Editar",
+                      onPress: () => {
+                        setId(entry._id);
+                        setAlias(entry.alias);
+                        setProduct(entry.product);
+                        scroll.current?.scrollTo({ y: 0, animated: true });
                       },
-                    ],
-                  )
+                    },
+                    {
+                      text: "Remover",
+                      style: "destructive",
+                      onPress: () =>
+                        Alert.alert(
+                          "Remover termo",
+                          `Remover “${entry.alias}”?`,
+                          [
+                            { text: "Cancelar", style: "cancel" },
+                            {
+                              text: "Remover",
+                              style: "destructive",
+                              onPress: async () => {
+                                try {
+                                  await remove({ id: entry._id });
+                                  if (id === entry._id) reset();
+                                } catch {
+                                  Alert.alert(
+                                    "Dicionário",
+                                    "Não foi possível remover.",
+                                  );
+                                }
+                              },
+                            },
+                          ],
+                        ),
+                    },
+                  ])
                 }
               />
             </View>

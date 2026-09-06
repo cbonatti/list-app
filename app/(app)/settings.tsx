@@ -3,15 +3,16 @@ import { useMutation, useQuery } from "convex/react";
 import { clearSnapshots } from "../../lib/snapshot";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { Button, Field, Screen, Subtitle, Title } from "../../components/ui";
+  Body as Text,
+  Help,
+  Button,
+  Field,
+  Screen,
+  Subtitle,
+  Title,
+} from "../../components/ui";
 import { api } from "../../convex/_generated/api";
 import { colors, spacing } from "../../lib/theme";
 
@@ -53,11 +54,8 @@ export default function SettingsScreen() {
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: 48 }}
       >
         <Title>Quem vê as suas listas</Title>
-        <Subtitle>
-          Adicione o email usado pela outra pessoa para entrar no app. Não é
-          recíproco: se você também quiser ver as listas dela, ela adiciona o
-          seu.
-        </Subtitle>
+        <Subtitle>Escolha quem pode ver e editar suas listas.</Subtitle>
+        <Help message="Adicione o email usado pela outra pessoa no app. Ela terá acesso a todas as suas listas ativas. Para você também ver as listas dela, ela precisa adicionar seu email. Remover o acesso vale quando o aparelho dela sincronizar; cópias offline podem continuar disponíveis até lá." />
         <Field
           label="Email"
           autoCapitalize="none"
@@ -131,9 +129,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     marginBottom: spacing.sm,
     fontFamily: "IBMPlexMono_500Medium",
-    fontSize: 11,
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
+    fontSize: 14,
+    letterSpacing: 0.2,
     color: colors.pencil,
   },
   row: {
@@ -141,6 +138,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: colors.white,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
     padding: spacing.md,

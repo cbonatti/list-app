@@ -9,11 +9,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { parseQuantityInput } from "../../../../lib/item-input";
-import { Button, Field } from "../../../../components/ui";
+import { Body as Text, Button, Field } from "../../../../components/ui";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { colors, spacing } from "../../../../lib/theme";
@@ -368,9 +367,8 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: "IBMPlexMono_500Medium",
-    fontSize: 11,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
+    fontSize: 14,
+    letterSpacing: 0.2,
     color: colors.pencil,
     marginBottom: spacing.xs,
   },
@@ -379,7 +377,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     padding: spacing.md,
-    borderRadius: 2,
+    borderRadius: 10,
   },
   transcriptText: {
     fontFamily: "Figtree_400Regular",
@@ -406,7 +404,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.tomato,
     padding: spacing.md,
-    borderRadius: 2,
+    borderRadius: 10,
     backgroundColor: colors.white,
   },
   errorTitle: {
@@ -425,7 +423,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     padding: spacing.md,
     paddingTop: 4,
-    borderRadius: 2,
+    borderRadius: 10,
   },
   qtyRow: {
     flexDirection: "row",
@@ -440,7 +438,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 2,
+    borderRadius: 10,
     backgroundColor: colors.cream,
   },
   chipOn: {

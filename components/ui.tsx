@@ -5,6 +5,8 @@ import {
   TextInput,
   View,
   type TextInputProps,
+  type TextProps,
+  Alert,
   type ViewStyle,
 } from "react-native";
 import { colors, spacing } from "../lib/theme";
@@ -19,6 +21,34 @@ export function Screen({
   return <View style={[styles.screen, style]}>{children}</View>;
 }
 
+export function Body({ style, ...props }: TextProps) {
+  return (
+    <Text
+      {...props}
+      style={[
+        {
+          fontFamily: "Figtree_400Regular",
+          fontSize: 16,
+          lineHeight: 23,
+          color: colors.ink,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+export function Help({ message }: { message: string }) {
+  return (
+    <Button
+      label="Como funciona"
+      variant="link"
+      compact
+      onPress={() => Alert.alert("Como funciona", message)}
+    />
+  );
+}
+
 export function Title({ children }: { children: React.ReactNode }) {
   return <Text style={styles.title}>{children}</Text>;
 }
@@ -27,10 +57,7 @@ export function Subtitle({ children }: { children: React.ReactNode }) {
   return <Text style={styles.subtitle}>{children}</Text>;
 }
 
-export function Field({
-  label,
-  ...props
-}: TextInputProps & { label: string }) {
+export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -48,18 +75,23 @@ export function Button({
   onPress,
   variant = "primary",
   disabled,
+  compact = false,
 }: {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "ghost" | "danger";
+  variant?: "primary" | "ghost" | "danger" | "link";
+  compact?: boolean;
   disabled?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       style={({ pressed }) => [
         styles.button,
+        compact && styles.compact,
         variant === "primary" && styles.primary,
         variant === "ghost" && styles.ghost,
         variant === "danger" && styles.danger,
@@ -71,6 +103,7 @@ export function Button({
         style={[
           styles.buttonText,
           variant === "ghost" && styles.ghostText,
+          variant === "link" && { color: colors.basil },
           variant === "danger" && styles.dangerText,
         ]}
       >
@@ -105,10 +138,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   label: {
-    fontFamily: "IBMPlexMono_500Medium",
-    fontSize: 11,
-    letterSpacing: 1.4,
-    textTransform: "uppercase",
+    fontFamily: "Figtree_600SemiBold",
+    fontSize: 14,
     color: colors.pencil,
     marginBottom: spacing.xs,
   },
@@ -116,7 +147,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderColor: colors.line,
     borderWidth: 1,
-    borderRadius: 2,
+    borderRadius: 10,
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     fontFamily: "Figtree_400Regular",
@@ -127,7 +158,13 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingVertical: 14,
     alignItems: "center",
-    borderRadius: 2,
+    borderRadius: 10,
+  },
+  compact: {
+    marginTop: 0,
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
   primary: {
     backgroundColor: colors.basil,

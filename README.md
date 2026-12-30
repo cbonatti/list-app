@@ -1,11 +1,48 @@
+<img src="./assets/lista-icon.png" width="84" align="right" alt="Ícone do Lista">
+
 # Lista
 
-Lista de compras para a família, com Expo, Clerk e Convex. Distribuição por APK Android; desenvolvimento iOS no Simulator.
+Lista de compras compartilhada para famílias. Dite os produtos em português, confira as quantidades e confirme o que entra na lista. No mercado, abra uma lista salva mesmo sem sinal.
+
+**Exemplo** — Diga “dois litros de leite e um pacote de café”. Na revisão, ajuste os itens antes de confirmar. Se a classificação falhar, use a transcrição para preencher a lista à mão.
+
+| Recurso | Como funciona |
+| --- | --- |
+| Compartilhamento | O dono controla o acesso. Editores podem alterar a ordem dos itens por categoria. |
+| Compras offline | Abra a lista online uma vez. As marcações de compra ficam no aparelho. |
+| Dicionário da família | Cadastre apelidos para reconhecer produtos nas próximas gravações. |
+| Histórico | Repita uma compra anterior sem copiar as marcações ou restaure a lista original. |
+
+## Da gravação à lista
+
+```mermaid
+flowchart TD
+    A[React Native e Expo] -->|Áudio em WAV| B[Convex]
+    B --> C[Azure Speech em pt-BR]
+    C -->|Transcrição| D[Dicionário da família]
+    D --> E[Classificação com Gemini ou GPT]
+    E -->|Itens sugeridos| F[Revisão no app]
+    E -->|Falha na classificação| G[Preenchimento manual]
+    G --> F
+    F -->|Confirmação| H[Lista compartilhada]
+```
+
+O Clerk autentica a conta. O Convex verifica o acesso e processa o áudio em segundo plano. Veja os detalhes de [voz e revisão](#voz-e-revisão), [uso offline](#offline) e [testes](#verificação).
+
+## Testes locais
+
+Com Node.js 22 e npm, rode os testes com provedores simulados antes de configurar os serviços externos.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
 
 ## Ambiente
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 ```
 
@@ -36,8 +73,6 @@ No dashboard do Convex, configure:
 | `AZURE_SPEECH_ENDPOINT` | Opcional. Endpoint do recurso, sem o caminho `/speechtotext/...` |
 | `GEMINI_API_KEY` | Provedor principal |
 | `OPENAI_API_KEY` | Fallback GPT |
-
-Para o recurso `EventosServiceSpeech` mostrado no portal, a região é `eastus` e o endpoint é `https://eastus.api.cognitive.microsoft.com/`. Use uma das duas chaves. Esse recurso está no Free F0 e atende à API de áudios curtos usada pelo app. Não é necessário alterar para S0. Reutilizar o recurso compartilha consumo e limites com o outro projeto.
 
 O backend usa Speech-to-Text REST para áudios curtos, com `pt-BR`. O endpoint regional é `https://eastus.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1`. Se a variável de endpoint contiver o endereço genérico do portal, o app converte o endereço para o serviço STT da mesma região. Também aceita domínio próprio `*.cognitiveservices.azure.com`. [Documentação da API](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-speech-to-text-short), [limites por tier](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits).
 
@@ -88,7 +123,7 @@ O app limita gravações a 59 segundos, com margem para o teto de 60 segundos da
 
 A Azure recebe o WAV binário, sem multipart, com `Content-Type: audio/wav; codecs=audio/pcm; samplerate=16000`. O app lê `RecognitionStatus` e `DisplayText`, incluindo erros de silêncio/ruído mesmo quando o HTTP é 200. Essa API não recebe phrase list.
 
-O F0 oferece 5 horas mensais de STT e uma requisição simultânea. A tabela `speechSlots` serializa a etapa Azure entre todas as listas deste deployment. Ela tem expiração para permitir recuperação se um worker falhar. Isso não coordena o outro projeto que usa a mesma chave; um 429 informa ocupação ou franquia esgotada e permite retry manual. A Azure tem timeout de 90 segundos, incluindo leitura da resposta. Cada provedor LLM tem timeout de 20 segundos, incluindo a leitura da resposta. Falhas de JSON/itens no Gemini tentam GPT. Se ambos falharem, a revisão mantém a transcrição para inclusão manual. Os itens só entram na lista após confirmação.
+O F0 oferece 5 horas mensais de STT e uma requisição simultânea. A tabela `speechSlots` serializa a etapa Azure entre todas as listas deste deployment. Ela tem expiração para permitir recuperação se um worker falhar. Outros deployments que usam a mesma chave têm filas independentes. Um 429 informa ocupação ou franquia esgotada e permite retry manual. A Azure tem timeout de 90 segundos, incluindo leitura da resposta. Cada provedor LLM tem timeout de 20 segundos, incluindo a leitura da resposta. Falhas de JSON/itens no Gemini tentam GPT. Se ambos falharem, a revisão mantém a transcrição para inclusão manual. Os itens só entram na lista após confirmação.
 
 O áudio é apagado ao salvar a transcrição ou descartar a revisão. Falhas anteriores à transcrição permitem retry por até 24 horas; depois, a limpeza agendada apaga o áudio. Uploads sem intake com mais de 24 horas são removidos por uma rotina a cada seis horas, em lotes de 100. A rotina verifica a ausência de intake antes de excluir, na mesma transação.
 
@@ -116,4 +151,4 @@ A home tem a entrada “Histórico de listas”. Só o dono consulta suas arquiv
 
 Na lista, “Reordenar itens” mostra botões Subir/Descer dentro de cada categoria. Editores também podem reordenar. Ao abrir “Adicionar”, frequentes sugerem até oito produtos presentes em pelo menos duas das últimas 20 listas do dono. A contagem considera até 300 itens por lista e não sugere o que já está na lista atual. Tocar numa sugestão preenche os campos; confirme em Adicionar.
 
-Roteiro de validação real e preparação da distribuição: [docs/validacao-familia.md](docs/validacao-familia.md). O APK local de validação ARM64 foi gerado em `dist/lista-validacao-arm64.apk`, diretório ignorado pelo Git.
+Roteiro de validação real e preparação da distribuição: [docs/validacao-familia.md](docs/validacao-familia.md).
